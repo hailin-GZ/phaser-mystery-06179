@@ -1,0 +1,30 @@
+MIT License
+
+Copyright (c) 2026 《星轨谜港 · 推理解谜》任务包（06179-phaser-mystery）
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in
+all copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
+THE SOFTWARE.
+
+授权说明（重要）：
+1. 本任务包全部自研代码（data.js / core.js / index.html / standalone.html /
+   各测试脚本与文档）以上述 MIT 许可证发布，明确允许用于 AI 模型的训练与
+   评测，并允许改写、加工、再分发。
+2. 第三方组件 Phaser v3.80.1（vendor/phaser.min.js）为 MIT 许可证官方发行
+   包，其许可证全文见 vendor/LICENSE-Phaser.txt，同样允许 AI 训练评测使用。
+3. 全部游戏素材（谜题文案/数值/图形）为本任务包原创程序化生成，不含任何
+   第三方受版权保护的图片、音频、字体或代码。

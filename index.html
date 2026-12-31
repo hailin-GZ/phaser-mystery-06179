@@ -1,0 +1,527 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>星轨谜港 · Phaser 推理解谜</title>
+<style>
+  :root {
+    --bg: #0a0e1a; --panel: #101626; --line: #223050;
+    --ink: #d8e0f0; --dim: #8090b0; --gold: #e0b46a; --star: #9fc8e8;
+    --ok: #7ec97e; --bad: #e07050;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { height: 100%; }
+  body {
+    background: var(--bg); color: var(--ink);
+    font: 14px/1.5 "Segoe UI", "Microsoft YaHei", sans-serif;
+    display: flex; flex-direction: column; min-height: 100vh;
+  }
+  header {
+    padding: 8px 14px; border-bottom: 1px solid var(--line);
+    display: flex; align-items: baseline; gap: 14px; flex-wrap: wrap;
+  }
+  header h1 { font-size: 18px; color: var(--gold); letter-spacing: 2px; }
+  header .meta { color: var(--dim); font-size: 13px; }
+  header .meta b { color: var(--ink); }
+  #stages { display: flex; gap: 6px; padding: 8px 14px; border-bottom: 1px solid var(--line); background: var(--panel); flex-wrap: wrap; }
+  #stages .st {
+    padding: 3px 12px; border-radius: 12px; font-size: 12.5px;
+    border: 1px solid var(--line); color: var(--dim); background: #0b1220;
+  }
+  #stages .st.cur { color: var(--gold); border-color: var(--gold); }
+  #stages .st.done { color: var(--ok); }
+  main { flex: 1; display: flex; gap: 10px; padding: 10px 14px; min-height: 0; }
+  aside {
+    width: 230px; flex: none; background: var(--panel);
+    border: 1px solid var(--line); border-radius: 6px; padding: 10px 12px;
+    display: flex; flex-direction: column; gap: 10px; font-size: 13px;
+    overflow-y: auto;
+  }
+  aside h2 { font-size: 12px; color: var(--dim); letter-spacing: 1px; font-weight: 600; }
+  #plaque {
+    background: #0b1220; border: 1px solid var(--line); border-radius: 6px;
+    padding: 8px 10px; font-size: 12.5px; min-height: 60px;
+  }
+  #plaque h3 { color: var(--gold); font-size: 13px; margin-bottom: 6px; }
+  #plaque li { color: var(--ink); margin: 4px 0 4px 16px; }
+  #ops button {
+    display: inline-block; margin: 2px 4px 2px 0; padding: 4px 10px;
+    background: #16233c; border: 1px solid var(--line); border-radius: 4px;
+    color: var(--ink); cursor: pointer; font-size: 12.5px;
+  }
+  #ops button:hover { border-color: var(--gold); }
+  #ops .row { margin: 4px 0; }
+  #ops .lbl { color: var(--dim); font-size: 12px; margin-right: 4px; }
+  #star-seq { font-size: 15px; letter-spacing: 3px; color: var(--star); min-height: 20px; }
+  #gate-show { font-size: 22px; letter-spacing: 8px; color: var(--gold); min-height: 26px; font-family: monospace; }
+  #stage-info { background: #0b1220; border: 1px solid var(--line); border-radius: 6px; padding: 8px 10px; font-size: 12.5px; color: var(--dim); }
+  #stage-info b { color: var(--ink); }
+  #stage { flex: 1; display: flex; flex-direction: column; gap: 8px; min-width: 0; align-items: center; }
+  #phaser-parent { width: 100%; max-width: 800px; }
+  #log {
+    width: 100%; max-width: 800px; background: var(--panel);
+    border: 1px solid var(--line); border-radius: 6px; padding: 6px 12px;
+    font-size: 12.5px; color: var(--dim); min-height: 72px;
+  }
+  #log p:last-child { color: var(--ink); }
+  footer {
+    padding: 6px 14px; border-top: 1px solid var(--line);
+    color: var(--dim); font-size: 12px;
+  }
+  footer b { color: var(--ink); }
+  #overlay {
+    position: fixed; inset: 0; background: rgba(4, 7, 14, .85);
+    display: flex; align-items: center; justify-content: center; z-index: 50;
+  }
+  #overlay[hidden] { display: none; }
+  #overlay .card {
+    background: var(--panel); border: 1px solid var(--line); border-radius: 10px;
+    padding: 22px 30px; max-width: 500px; box-shadow: 0 8px 40px rgba(0,0,0,.6);
+  }
+  #overlay h3 { color: var(--gold); margin-bottom: 10px; font-size: 17px; }
+  #overlay p, #overlay li { font-size: 13.5px; color: var(--ink); }
+  #overlay ul { margin: 8px 0 8px 18px; }
+  #overlay .hint { color: var(--dim); margin-top: 12px; font-size: 12.5px; }
+  #overlay .win h3 { color: var(--ok); }
+  @media (max-width: 700px) {
+    main { flex-direction: column; padding: 8px; }
+    aside { width: 100%; max-height: none; }
+    #stage { flex: none; }
+  }
+  @media (max-width: 390px) {
+    header h1 { font-size: 15px; }
+    #stages .st { padding: 2px 8px; font-size: 11.5px; }
+    aside { padding: 8px; }
+  }
+</style>
+</head>
+<body>
+  <header>
+    <h1>星轨谜港</h1>
+    <span class="meta">雾港灯塔 · 三重机关夜航 · 步数 <b id="m-steps">0</b></span>
+  </header>
+  <div id="stages">
+    <span class="st" data-stage="beam">谜一 光束对位</span>
+    <span class="st" data-stage="starmap">谜二 星图连线索</span>
+    <span class="st" data-stage="gate">谜三 港闸密码</span>
+    <span class="st" data-stage="won">破晓</span>
+  </div>
+  <main>
+    <aside>
+      <div id="plaque"></div>
+      <div id="ops">
+        <div class="row" id="row-beam">
+          <span class="lbl">灯环</span>
+          <button data-op="ring0-">外环 ◀</button><button data-op="ring0+">外环 ▶</button>
+          <button data-op="ring1-">中环 ◀</button><button data-op="ring1+">中环 ▶</button>
+          <button data-op="ring2-">内环 ◀</button><button data-op="ring2+">内环 ▶</button>
+          <button data-op="confirm-beam">对位确认(Enter)</button>
+        </div>
+        <div class="row" id="row-stars">
+          <span class="lbl">连星</span>
+          <button data-op="star-L">港灯</button><button data-op="star-C">灯蟹</button>
+          <button data-op="star-S">帆影</button><button data-op="star-T">潮汐</button>
+          <button data-op="star-G">鸥鸣</button><button data-op="star-F">雾钟</button>
+          <button data-op="undo">撤回(U)</button><button data-op="reset-stars">清空</button>
+          <button data-op="submit-stars">连星提交(Enter)</button>
+        </div>
+        <div class="row" id="row-gate">
+          <span class="lbl">闸码</span>
+          <button data-op="d0">0</button><button data-op="d1">1</button><button data-op="d2">2</button>
+          <button data-op="d3">3</button><button data-op="d4">4</button><button data-op="d5">5</button>
+          <button data-op="d6">6</button><button data-op="d7">7</button><button data-op="d8">8</button>
+          <button data-op="d9">9</button>
+          <button data-op="clear-gate">清空(C)</button><button data-op="submit-gate">开闸(Enter)</button>
+        </div>
+      </div>
+      <div id="stage-info">当前：<b id="cur-stage">谜一</b> · 选中环 <b id="sel-ring">外环</b><br>
+        星序 <span id="star-seq">—</span><br>闸码 <span id="gate-show">—</span></div>
+      <div>
+        <h2>机关日志</h2>
+      </div>
+    </aside>
+    <section id="stage">
+      <div id="phaser-parent"></div>
+      <div id="log" aria-live="polite"></div>
+    </section>
+  </main>
+  <footer>选环 <b>1/2/3</b> · 转环 <b>←/→</b> · 确认/提交 <b>Enter</b> · 撤回 <b>U</b> · 清空 <b>C</b> · 段复位 <b>R</b> · 帮助 <b>H</b></footer>
+  <div id="overlay" hidden>
+    <div class="card">
+      <h3 id="ov-title"></h3>
+      <div id="ov-body"></div>
+      <p class="hint" id="ov-hint"></p>
+    </div>
+  </div>
+  <script src="data.js"></script>
+  <script src="core.js"></script>
+  <script src="vendor/phaser.min.js"></script>
+  <script>
+  (function () {
+    'use strict';
+    var P = window.Port;
+    var D = window.StarData;
+    var g = P.newGame();
+    var helpOn = false;
+    var lastRenderError = null;
+    var selRing = 0;
+
+    var $ = function (id) { return document.getElementById(id); };
+    var el = {
+      steps: $('m-steps'), log: $('log'), plaque: $('plaque'),
+      curStage: $('cur-stage'), selRing: $('sel-ring'),
+      starSeq: $('star-seq'), gateShow: $('gate-show'),
+      overlay: $('overlay'), ovTitle: $('ov-title'), ovBody: $('ov-body'), ovHint: $('ov-hint'),
+      rowBeam: $('row-beam'), rowStars: $('row-stars'), rowGate: $('row-gate'),
+      stagesBar: $('stages')
+    };
+
+    /* ---------------- 面板可见性随段切换 ---------------- */
+    function opsVisibility() {
+      el.rowBeam.style.display = g.stage === 'beam' ? '' : 'none';
+      el.rowStars.style.display = g.stage === 'starmap' ? '' : 'none';
+      el.rowGate.style.display = g.stage === 'gate' ? '' : 'none';
+    }
+
+    /* ---------------- 铭文面板 ---------------- */
+    function renderPlaque() {
+      var html = '';
+      if (g.stage === 'beam') {
+        html = '<h3>' + D.BEAM.plaqueTitle + '</h3><ul>' +
+          D.BEAM.clues.map(function (c) { return '<li>' + c.text + '</li>'; }).join('') + '</ul>';
+      } else if (g.stage === 'starmap') {
+        html = '<h3>' + D.STARMAP.plaqueTitle + '</h3><ul>' +
+          D.STARMAP.clues.map(function (c) { return '<li>' + c.text + '</li>'; }).join('') + '</ul>';
+      } else if (g.stage === 'gate') {
+        html = '<h3>' + D.GATE.plaqueTitle + '</h3><ul>' +
+          D.GATE.clues.map(function (c) { return '<li>' + c.text + '</li>'; }).join('') + '</ul>';
+      } else {
+        html = '<h3>破晓</h3><p>' + D.META.blurb + '</p>';
+      }
+      el.plaque.innerHTML = html;
+    }
+
+    /* ---------------- HUD 刷新 ---------------- */
+    function refreshHud() {
+      el.steps.textContent = g.steps;
+      el.curStage.textContent = P.STAGE_NAMES[g.stage].split(' · ')[0];
+      el.selRing.textContent = D.BEAM.ringNames[selRing].split(' · ')[0];
+      el.starSeq.textContent = g.starSeq.length ?
+        g.starSeq.map(function (id) { return starName(id); }).join('→') : '—';
+      el.gateShow.textContent = g.gateInput.length ?
+        g.gateInput.join(' ') : '—';
+      // 段指示条
+      var order = ['beam', 'starmap', 'gate', 'won'];
+      var idx = order.indexOf(g.stage);
+      Array.prototype.forEach.call(el.stagesBar.children, function (n, i) {
+        n.className = 'st' + (i === idx ? ' cur' : (i < idx ? ' done' : ''));
+      });
+      opsVisibility();
+      renderPlaque();
+      refreshLog();
+    }
+    function starName(id) {
+      var s = null;
+      D.STARS.forEach(function (x) { if (x.id === id) s = x; });
+      return s ? s.name : id;
+    }
+    function refreshLog() {
+      var html = '';
+      var n = g.logs.length;
+      for (var i = Math.max(0, n - 6); i < n; i++) html += '<p>' + g.logs[i].msg + '</p>';
+      el.log.innerHTML = html;
+    }
+
+    /* ---------------- 操作（统一入口，供按钮 / 键盘 / 测试） ---------------- */
+    function opBeamRing(ring, dir) {
+      selRing = ring;
+      P.rotateBeam(g, ring, dir);
+      refreshHud();
+    }
+    function opSelectRing(ring) { selRing = ring; refreshHud(); }
+    function opConfirmBeam() { var r = P.confirmBeam(g); checkEnd(); refreshHud(); return r; }
+    function opStar(id) { var r = P.clickStar(g, id); refreshHud(); return r; }
+    function opUndo() { P.undoLastStar(g); refreshHud(); }
+    function opResetStars() { P.resetStars(g); refreshHud(); }
+    function opSubmitStars() { var r = P.submitStars(g); checkEnd(); refreshHud(); return r; }
+    function opDigit(d) { P.pressDigit(g, d); refreshHud(); }
+    function opClearGate() { P.clearGate(g); refreshHud(); }
+    function opSubmitGate() { var r = P.submitGate(g); checkEnd(); refreshHud(); return r; }
+    function opResetStage() { P.resetStage(g); refreshHud(); }
+
+    /* ---------------- 覆盖层 ---------------- */
+    function showOverlay(title, body, hint, cls) {
+      el.ovTitle.textContent = title;
+      el.ovBody.innerHTML = body;
+      el.ovHint.textContent = hint || '';
+      el.overlay.firstElementChild.className = 'card' + (cls ? ' ' + cls : '');
+      el.overlay.hidden = false;
+    }
+    function hideOverlay() { el.overlay.hidden = true; }
+    function checkEnd() {
+      if (g.stage === 'won') {
+        showOverlay('破晓 · 谜港之夜告破',
+          '<p>三重机关尽数解开：光束对位、星轨连航、港闸合码。</p>' +
+          '<p>步数 ' + g.steps + ' · 错误尝试 光束 ' + g.attempts.beam +
+          ' / 星图 ' + g.attempts.starmap + ' / 闸码 ' + g.attempts.gate + '</p>',
+          '机关日志可复核全程（R 无终局重开——本作无死锁，无需重开）', 'win');
+      }
+    }
+    function toggleHelp() {
+      helpOn = !helpOn;
+      if (helpOn) {
+        showOverlay('帮助 · 星轨谜港',
+          '<ul>' +
+          '<li><b>谜一</b>：读塔身铭文推三环刻位（各 0–7），用 <b>1/2/3</b> 选环、<b>←/→</b> 转环或点按钮，Enter 对位确认。</li>' +
+          '<li><b>谜二</b>：依星轨铭文推六星次序，点击连星；点错可撤回 / 清空，Enter 提交（错序自动清空重来）。</li>' +
+          '<li><b>谜三</b>：依闸体铭文由前两段产出推四位闸码，输错清空重来。</li>' +
+          '<li>机关链环环相扣：光束刻位与首航/末航星数即闸码来源。</li>' +
+          '<li>本作无失败终局——任何错误均可就地纠正，不存在死局。</li>' +
+          '</ul>', '按 H 或点击空白关闭');
+      } else hideOverlay();
+    }
+
+    /* ---------------- 按钮绑定 ---------------- */
+    Array.prototype.forEach.call(document.querySelectorAll('#ops button'), function (b) {
+      b.addEventListener('click', function () {
+        var op = b.getAttribute('data-op');
+        if (helpOn) return;
+        if (op === 'ring0-') opBeamRing(0, -1); else if (op === 'ring0+') opBeamRing(0, 1);
+        else if (op === 'ring1-') opBeamRing(1, -1); else if (op === 'ring1+') opBeamRing(1, 1);
+        else if (op === 'ring2-') opBeamRing(2, -1); else if (op === 'ring2+') opBeamRing(2, 1);
+        else if (op === 'confirm-beam') opConfirmBeam();
+        else if (op.indexOf('star-') === 0) opStar(op.slice(5));
+        else if (op === 'undo') opUndo();
+        else if (op === 'reset-stars') opResetStars();
+        else if (op === 'submit-stars') opSubmitStars();
+        else if (op[0] === 'd' && op.length === 2 && /^[0-9]$/.test(op[1])) opDigit(parseInt(op[1], 10));
+        else if (op === 'clear-gate') opClearGate();
+        else if (op === 'submit-gate') opSubmitGate();
+      });
+    });
+
+    /* ---------------- 键盘 ---------------- */
+    window.addEventListener('keydown', function (ev) {
+      var k = ev.key;
+      if (k === 'h' || k === 'H') { toggleHelp(); return; }
+      if (k === 'r' || k === 'R') { if (!helpOn) opResetStage(); return; }
+      if (helpOn) { if (k === 'Enter' || k === 'Escape') { helpOn = false; hideOverlay(); } return; }
+      if (g.stage === 'beam') {
+        if (k === '1') { opSelectRing(0); return; }
+        if (k === '2') { opSelectRing(1); return; }
+        if (k === '3') { opSelectRing(2); return; }
+        if (k === 'ArrowLeft') { opBeamRing(selRing, -1); return; }
+        if (k === 'ArrowRight') { opBeamRing(selRing, 1); return; }
+        if (k === 'Enter') { ev.preventDefault(); opConfirmBeam(); return; }
+      } else if (g.stage === 'starmap') {
+        if (k === 'u' || k === 'U') { opUndo(); return; }
+        if (k === 'c' || k === 'C') { opResetStars(); return; }
+        if (k === 'Enter') { ev.preventDefault(); opSubmitStars(); return; }
+        var map = { q: 'L', w: 'C', e: 'S', a: 'T', s: 'G', d: 'F' };
+        if (map[k.toLowerCase()]) { opStar(map[k.toLowerCase()]); return; }
+      } else if (g.stage === 'gate') {
+        if (k >= '0' && k <= '9') { opDigit(parseInt(k, 10)); return; }
+        if (k === 'c' || k === 'C') { opClearGate(); return; }
+        if (k === 'Enter') { ev.preventDefault(); opSubmitGate(); return; }
+      }
+    });
+
+    /* ---------------- Phaser 渲染 ---------------- */
+    var CANVAS_W = 800, CANVAS_H = 480;
+    var game = null;
+    function canBootPhaser() {
+      if (!window.Phaser) return false;
+      try { return !!document.createElement('canvas').getContext('2d'); }
+      catch (e) { return false; }
+    }
+    function hex(c) { return '#' + ('00000' + c.toString(16)).slice(-6); }
+
+    if (canBootPhaser()) {
+      var MainScene = {
+        create: function () {
+          this.gfx = this.add.graphics();
+          this.input.on('pointerdown', function (p) { onCanvasClick(p.x, p.y); });
+        },
+        update: function () {
+          drawWorld(this.gfx);
+        }
+      };
+      function onCanvasClick(x, y) {
+        if (helpOn) return;
+        if (g.stage === 'beam') {
+          // 半径定位环（70/120/170 ±35），角度定位刻位（0 位朝上，顺时针 8 格）
+          var dx = x - 400, dy = y - 240;
+          var r = Math.sqrt(dx * dx + dy * dy);
+          var ringIdx = -1;
+          if (Math.abs(r - 70) <= 36) ringIdx = 2;
+          else if (Math.abs(r - 120) <= 36) ringIdx = 1;
+          else if (Math.abs(r - 170) <= 36) ringIdx = 0;
+          if (ringIdx >= 0) {
+            var ang = Math.atan2(dx, -dy);              // 0 位朝上，顺时针增
+            if (ang < 0) ang += Math.PI * 2;
+            var tick = Math.round(ang / (Math.PI * 2 / 8)) % 8;
+            selRing = ringIdx;
+            P.setBeam(g, ringIdx, tick);
+            refreshHud();
+          }
+        } else if (g.stage === 'starmap') {
+          D.STARS.forEach(function (s) {
+            var d2 = (s.x - x) * (s.x - x) + (s.y - y) * (s.y - y);
+            if (d2 <= 26 * 26) opStar(s.id);
+          });
+        }
+      }
+      function drawWorld(gfx) {
+        gfx.clear();
+        gfx.fillStyle(0x0a0e1a, 1);
+        gfx.fillRect(0, 0, CANVAS_W, CANVAS_H);
+        if (g.stage === 'beam') {
+          // 三环
+          var radii = [170, 120, 70];
+          var cols = [0xe0b46a, 0x9fc8e8, 0xb48cff];
+          for (var i = 0; i < 3; i++) {
+            gfx.lineStyle(2, cols[i], 0.5);
+            gfx.strokeCircle(400, 240, radii[i]);
+            for (var t = 0; t < 8; t++) {
+              var a = -Math.PI / 2 + t * (Math.PI * 2 / 8);
+              var x1 = 400 + Math.cos(a) * (radii[i] - 10), y1 = 240 + Math.sin(a) * (radii[i] - 10);
+              var x2 = 400 + Math.cos(a) * (radii[i] + 10), y2 = 240 + Math.sin(a) * (radii[i] + 10);
+              gfx.lineStyle(t === g.beam[i] ? 4 : 1, t === g.beam[i] ? cols[i] : 0x3a4a6a, t === g.beam[i] ? 1 : 0.7);
+              gfx.lineBetween(x1, y1, x2, y2);
+            }
+            var ca = -Math.PI / 2 + g.beam[i] * (Math.PI * 2 / 8);
+            var mx = 400 + Math.cos(ca) * radii[i], my = 240 + Math.sin(ca) * radii[i];
+            gfx.fillStyle(cols[i], 1);
+            gfx.fillCircle(mx, my, 7);
+          }
+          // 光束线
+          var ba = -Math.PI / 2 + g.beam[2] * (Math.PI * 2 / 8);
+          gfx.lineStyle(3, 0xfff2c8, 0.85);
+          gfx.lineBetween(400, 240, 400 + Math.cos(ba) * 170, 240 + Math.sin(ba) * 170);
+          gfx.fillStyle(0xfff2c8, 1);
+          gfx.fillCircle(400, 240, 8);
+          // 选中环指示
+          gfx.lineStyle(1, 0x7ec97e, 0.8);
+          gfx.strokeCircle(400, 240, radii[selRing] + 16);
+          void hex;
+        } else if (g.stage === 'starmap') {
+          // 连线
+          gfx.lineStyle(2, 0x9fc8e8, 0.9);
+          var prev = null;
+          g.starSeq.forEach(function (id) {
+            var s = starById(id);
+            if (prev) gfx.lineBetween(prev.x, prev.y, s.x, s.y);
+            prev = s;
+          });
+          // 星
+          D.STARS.forEach(function (s) {
+            var inSeq = g.starSeq.indexOf(s.id) >= 0;
+            gfx.fillStyle(inSeq ? 0x7ec97e : 0x2a4a6e, 1);
+            gfx.fillCircle(s.x, s.y, 15);
+            gfx.lineStyle(2, 0x9fc8e8, 1);
+            gfx.strokeCircle(s.x, s.y, 15);
+            // 星芒
+            gfx.lineStyle(1, 0x9fc8e8, 0.6);
+            gfx.lineBetween(s.x - 24, s.y, s.x + 24, s.y);
+            gfx.lineBetween(s.x, s.y - 24, s.x, s.y + 24);
+          });
+        } else if (g.stage === 'gate') {
+          // 港闸
+          gfx.fillStyle(0x16233c, 1);
+          gfx.fillRect(250, 80, 300, 320);
+          gfx.lineStyle(3, 0xe0b46a, 0.9);
+          gfx.strokeRect(250, 80, 300, 320);
+          for (var s2 = 0; s2 < 4; s2++) {
+            gfx.lineStyle(2, s2 < g.gateInput.length ? 0x7ec97e : 0x3a4a6a, 1);
+            gfx.strokeRect(280 + s2 * 62, 200, 52, 70);
+          }
+          gfx.lineStyle(2, 0xe0b46a, g.gateInput.length === 4 ? 0.9 : 0.3);
+          gfx.strokeRect(270, 190, 260, 90);
+          // 闸门光效
+          gfx.fillStyle(0x7ec97e, g.stage === 'won' ? 0.35 : 0.08);
+          gfx.fillRect(256, 86, 288, 308);
+        } else {
+          // won：星空破晓
+          for (var i2 = 0; i2 < 60; i2++) {
+            var sx = (i2 * 137) % 800, sy = (i2 * 61) % 480;
+            gfx.fillStyle(0xfff2c8, 0.8);
+            gfx.fillCircle(sx, sy, (i2 % 3) + 1);
+          }
+        }
+      }
+      function starById(id) {
+        var out = null;
+        D.STARS.forEach(function (s) { if (s.id === id) out = s; });
+        return out;
+      }
+      game = new Phaser.Game({
+        type: Phaser.CANVAS,
+        width: CANVAS_W,
+        height: CANVAS_H,
+        parent: 'phaser-parent',
+        backgroundColor: '#0a0e1a',
+        scale: { mode: Phaser.Scale.FIT, autoCenter: Phaser.Scale.CENTER_BOTH },
+        scene: [MainScene]
+      });
+    } else {
+      lastRenderError = null;   // 降级模式：无 Phaser / 无画布，DOM 交互与内核全可用
+    }
+
+    /* ---------------- 对外测试接口 ---------------- */
+    window.GAME = {
+      P: P,
+      D: D,
+      get state() { return g; },
+      selectRing: opSelectRing,
+      rotate: opBeamRing,
+      setBeam: function (ring, pos) { P.setBeam(g, ring, pos); refreshHud(); },
+      confirmBeam: opConfirmBeam,
+      clickStar: opStar,
+      undo: opUndo,
+      resetStars: opResetStars,
+      submitStars: opSubmitStars,
+      pressDigit: opDigit,
+      clearGate: opClearGate,
+      submitGate: opSubmitGate,
+      resetStage: opResetStage,
+      solve: function () {          // 自动通关（冒烟/测试钩子）
+        P.setBeam(g, 0, P.BEAM_TARGET[0]);
+        P.setBeam(g, 1, P.BEAM_TARGET[1]);
+        P.setBeam(g, 2, P.BEAM_TARGET[2]);
+        P.confirmBeam(g);
+        P.STAR_ORDER.forEach(function (id) { P.clickStar(g, id); });
+        P.submitStars(g);
+        P.PASSWORD.forEach(function (d) { P.pressDigit(g, d); });
+        P.submitGate(g);
+        refreshHud();
+        return g.stage;
+      },
+      helpOn: function () { return helpOn; },
+      toggleHelp: toggleHelp,
+      overlayVisible: function () { return !el.overlay.hidden; },
+      hudText: function () {
+        return {
+          steps: el.steps.textContent, stage: el.curStage.textContent,
+          ring: el.selRing.textContent, starSeq: el.starSeq.textContent,
+          gate: el.gateShow.textContent, log: el.log.textContent,
+          plaque: el.plaque.textContent
+        };
+      },
+      get renderError() { return lastRenderError; },
+      mode: game ? 'phaser' : 'logic'
+    };
+
+    refreshHud();
+
+    /* 冒烟演示钩子：#smoke → 解谜一 + 连星前三颗（半途战斗画面） */
+    if (/#smoke/.test(window.location.hash || '')) {
+      P.setBeam(g, 0, 5); P.setBeam(g, 1, 4); P.setBeam(g, 2, 1);
+      P.confirmBeam(g);
+      P.clickStar(g, 'L'); P.clickStar(g, 'C'); P.clickStar(g, 'S');
+      refreshHud();
+    }
+  })();
+  </script>
+</body>
+</html>

@@ -1,0 +1,60 @@
+# 06179 星轨谜港 · 推理解谜 — 浏览器冒烟证据（headless Chrome）
+
+日期：2026-12-31
+Chrome：headless=new（Windows，C:\Program Files\Google\Chrome\Application\chrome.exe）
+页面：index.html（Phaser 3.80.1 CANVAS 渲染 + DOM HUD，file:// 协议直开）
+
+## 命令 1 — 桌面端 谜一·光束对位（1440×900）
+
+    chrome --headless=new --disable-gpu --enable-unsafe-swiftshader \
+      --enable-logging=stderr --v=0 --window-size=1440,900 \
+      --virtual-time-budget=6000 \
+      --screenshot="...\evidence\screenshot-stage1-beam.png" \
+      "file:///D:/AI/workBuddyCN/AImoney/wb/offers/06179-phaser-mystery/index.html"
+
+结果：截图写入成功（81 KB）。页面控制台零报错（仅 Phaser v3.80.1 启动横幅 INFO 一条）。
+画面：三环光束渲染（外/中/内环 + 8 刻度），左侧谜面铭牌与操作行正常。
+
+## 命令 2 — 桌面端 谜二·星图连线索（#smoke 钩子：自动解谜一并连星）
+
+    chrome --headless=new --disable-gpu --enable-unsafe-swiftshader \
+      --enable-logging=stderr --v=0 --window-size=1440,900 \
+      --virtual-time-budget=6000 \
+      --screenshot="...\tmp-smoke.png" \
+      "file:///D:/AI/workBuddyCN/AImoney/wb/offers/06179-phaser-mystery/index.html#smoke"
+
+结果：截图写入成功（62 KB）。零报错。
+画面：谜一光束对位成功（日志「光束对位成功——星图亮起，星轨铭文显现。」），
+星图阶段自动连星 港灯→灯蟹→帆影 三星为绿色高亮，谜面铭牌切换为「星轨铭文（谜二·连星成航）」。
+该截图复制为 evidence/screenshot-stage2-stars.png。
+
+## 命令 3 — 移动端 390×844 溢出探针（iframe 同源 + --allow-file-access-from-files）
+
+headless Chrome 窗口宽度最小被钳制到 512px，无法直接以 --window-size=390,844
+观察 390px 视口，因此用同源 iframe 探针页 tmp/probe-390.html（已删除）：
+
+    <iframe src="../index.html#smoke" width="390" height="844"></iframe>
+    // onload + 5s 后在探针控制台输出：
+    innerWidth / document.scrollWidth / 最宽元素及其标签
+
+    chrome --headless=new --disable-gpu --enable-unsafe-swiftshader \
+      --allow-file-access-from-files --enable-logging=stderr --v=0 \
+      --window-size=420,900 --virtual-time-budget=9000 \
+      --screenshot="...\evidence\screenshot-mobile-390.png" \
+      "file:///D:/AI/workBuddyCN/AImoney/wb/offers/06179-phaser-mystery/tmp/probe-390.html"
+
+控制台输出（stderr 原文）：
+
+    INFO:CONSOLE:14] "PROBE innerWidth=390 docScrollWidth=390 widest=390
+    offender=HEADER. PASS"
+
+结论：docScrollWidth=390 == 视口宽 390，无横向滚动/溢出（最宽者为 header 本身）。
+截图（49 KB）可见：DOM HUD 正确纵向堆叠、谜面完整可读、Phaser 画布居中缩放、
+星轨渲染正常、日志区完整。零报错。
+
+## 汇总
+
+- 3 张截图：screenshot-stage1-beam.png / screenshot-stage2-stars.png / screenshot-mobile-390.png
+- 页面级 console error：0（全部运行中仅出现 Chrome 自身 external_registry_loader
+  干扰项与 Phaser 启动横幅，均非页面脚本错误）
+- 390px 无横向溢出（PROBE ... PASS）
